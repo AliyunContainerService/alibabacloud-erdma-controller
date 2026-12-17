@@ -7,6 +7,8 @@
 #   保留：libnccl、libcudart、openmpi、nccl-tests 二进制、perftest、ibv_* 诊断工具
 #   关键：eRDMA provider 必须从 :nccl 拷贝(ubuntu22.04 apt 的 rdma-core 不含 erdma provider)
 #
+# GDR 路径需结合驱动、provider 和运行环境验证。
+# CUDA driver(libcuda)由 nvidia-container-runtime 从宿主挂入。
 #
 # 构建(必须 x86_64；本地已有 :nccl 镜像即可，无需联网重编 nccl-tests)：
 #   docker build -t registry.cn-hangzhou.aliyuncs.com/wangbs/erdma:nccl-slim .

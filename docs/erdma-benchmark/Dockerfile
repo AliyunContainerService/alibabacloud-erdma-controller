@@ -30,11 +30,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         openmpi-bin libopenmpi-dev openssh-server openssh-client \
     && rm -rf /var/lib/apt/lists/*
 
+# --- NCCL: 从 CUDA repo 安装测试工具所需的兼容版本。 ---
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libnccl2=2.27.7-1+cuda12.9 libnccl-dev=2.27.7-1+cuda12.9 \
     && rm -rf /var/lib/apt/lists/*
 
 # --- 编译 nccl-tests(源码放在构建上下文 ./nccl-tests, 避免 ECS 上 clone github 超时) ---
+# 同时保留目标架构代码和 PTX，便于驱动按运行环境加载或 JIT 编译。
 COPY nccl-tests /opt/nccl-tests
 RUN cd /opt/nccl-tests \
     && make -j"$(nproc)" \
