@@ -1,7 +1,8 @@
 name: check
 
 on:
-  push: { }
+  push:
+    branches: [main]
   pull_request: { }
 
 permissions:
@@ -81,6 +82,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Lint Code Base
         uses: super-linter/super-linter@v9.0.0
