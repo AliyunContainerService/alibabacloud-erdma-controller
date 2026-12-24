@@ -4,50 +4,91 @@ on:
   push: { }
   pull_request: { }
 
+permissions:
+  contents: read
+
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.after }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   go-mod:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
         with:
-          go-version: 1.23.2
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
       - name: Check module vendoring
         run: |
-          go mod tidy
-          go mod vendor
-          git diff --exit-code || (echo "please run 'go mod tidy && go mod vendor', and submit your changes"; exit 1)
+          go mod tidy -diff
+          go mod vendor -o "$RUNNER_TEMP/vendor"
+          go mod verify
+
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Check reachable vulnerabilities in shipped commands
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./cmd/...
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Run unit and controller tests
+        run: |
+          make envtest
+          assets=$(bin/setup-envtest use 1.31.0 --bin-dir "$PWD/bin" -p path)
+          # The end-to-end suite deploys to a real cluster.
+          KUBEBUILDER_ASSETS="$assets" go test -skip '^TestE2E$' ./...
 
   go-lint:
     name: lint
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
         with:
-          go-version: 1.23.2
-          cache: false
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
       - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@v6
+        uses: golangci/golangci-lint-action@v10.0.0
         with:
-          version: v1.61
+          version: v2.13.2
           args: --config=.golangci.yml
 
   super-linter:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Lint Code Base
-        uses: super-linter/super-linter@v5.1.1
+        uses: super-linter/super-linter@v9.0.0
         env:
           VALIDATE_ALL_CODEBASE: true
           VALIDATE_MARKDOWN: true
           VALIDATE_BASH: true
           DEFAULT_BRANCH: main
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MULTI_STATUS: false
           FILTER_REGEX_EXCLUDE: .*(test|tests).*
           SHELLCHECK_OPTS: "-e SC2166"

@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      kubernetes:
+        patterns:
+          - "k8s.io/*"
+          - "sigs.k8s.io/controller-runtime"
+      telemetry:
+        patterns:
+          - "go.opentelemetry.io/*"
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
