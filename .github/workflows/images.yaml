@@ -1,0 +1,46 @@
+name: Build images
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # Reuse the same BuildKit builder and Go caches for all three targets.
+      - name: Build Linux amd64 images
+        run: |
+          for target in controller agent smcr_init; do
+            docker buildx build --load --platform linux/amd64 \
+              --build-arg PUBLIC_MIRROR=1 --target "$target" \
+              --tag "erdma-${target}:${GITHUB_SHA}" .
+          done
+
+      - name: Export images for docker load
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          docker save -o "$RUNNER_TEMP/images.tar" \
+            "erdma-controller:$GITHUB_SHA" "erdma-agent:$GITHUB_SHA" "erdma-smcr_init:$GITHUB_SHA"
+
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: erdma-linux-amd64-${{ github.sha }}
+          path: ${{ runner.temp }}/images.tar
+          retention-days: 7
+          if-no-files-found: error

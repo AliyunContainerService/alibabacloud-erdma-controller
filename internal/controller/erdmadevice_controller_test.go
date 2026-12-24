@@ -36,10 +36,7 @@ var _ = Describe("ERdmaDevice Controller", func() {
 
 		ctx := context.Background()
 
-		typeNamespacedName := types.NamespacedName{
-			Name:      resourceName,
-			Namespace: "default", // TODO(user):Modify as needed
-		}
+		typeNamespacedName := types.NamespacedName{Name: resourceName}
 		erdmadevice := &networkv1.ERdmaDevice{}
 
 		BeforeEach(func() {
@@ -47,11 +44,8 @@ var _ = Describe("ERdmaDevice Controller", func() {
 			err := k8sClient.Get(ctx, typeNamespacedName, erdmadevice)
 			if err != nil && errors.IsNotFound(err) {
 				resource := &networkv1.ERdmaDevice{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      resourceName,
-						Namespace: "default",
-					},
-					// TODO(user): Specify other spec details if needed.
+					ObjectMeta: metav1.ObjectMeta{Name: resourceName},
+					Spec:       networkv1.ERdmaDeviceSpec{Devices: []networkv1.DeviceInfo{}},
 				}
 				Expect(k8sClient.Create(ctx, resource)).To(Succeed())
 			}
