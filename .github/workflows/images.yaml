@@ -78,7 +78,7 @@ jobs:
           docker save -o "$RUNNER_TEMP/images.tar" \
             "erdma-controller:$GITHUB_SHA" "erdma-agent:$GITHUB_SHA" "erdma-smcr_init:$GITHUB_SHA"
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: erdma-linux-${{ matrix.arch }}-${{ github.sha }}
           path: ${{ runner.temp }}/images.tar
