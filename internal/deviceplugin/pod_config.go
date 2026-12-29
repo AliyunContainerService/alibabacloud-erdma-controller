@@ -13,11 +13,8 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/docker/docker/api/types"
-	"github.com/docker/docker/api/types/filters"
-
 	"github.com/AliyunContainerService/alibabacloud-erdma-controller/api/consts"
-	"github.com/docker/docker/client"
+	"github.com/moby/moby/client"
 	"github.com/samber/lo"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -62,25 +59,26 @@ func getPodConfig(pod k8sType.NamespacedName) (*podConfig, error) {
 	if dockerClient != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		podSandbox, err := dockerClient.ContainerList(ctx, types.ContainerListOptions{
-			Filters: filters.NewArgs(
-				filters.Arg("label", "io.kubernetes.docker.type=podsandbox"),
-				filters.Arg("label", "io.kubernetes.pod.name="+pod.Name),
-				filters.Arg("label", "io.kubernetes.pod.namespace="+pod.Namespace),
+		podSandbox, err := dockerClient.ContainerList(ctx, client.ContainerListOptions{
+			Filters: client.Filters{}.Add("label",
+				"io.kubernetes.docker.type=podsandbox",
+				"io.kubernetes.pod.name="+pod.Name,
+				"io.kubernetes.pod.namespace="+pod.Namespace,
 			),
 		})
 		if err != nil {
 			return nil, fmt.Errorf("get pod sandbox list: %w", err)
 		}
-		if len(podSandbox) == 0 {
+		if len(podSandbox.Items) == 0 {
 			return nil, fmt.Errorf("pod sandbox not found")
 		}
 		inspectCtx, inspectCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer inspectCancel()
-		sandboxInfo, err := dockerClient.ContainerInspect(inspectCtx, podSandbox[0].ID)
+		inspect, err := dockerClient.ContainerInspect(inspectCtx, podSandbox.Items[0].ID, client.ContainerInspectOptions{})
 		if err != nil {
 			return nil, fmt.Errorf("get pod sandbox inspect: %w", err)
 		}
+		sandboxInfo := inspect.Container
 		if sandboxInfo.State == nil || sandboxInfo.State.Pid == 0 {
 			return nil, fmt.Errorf("pod sandbox state not expect: %v", sandboxInfo.State)
 		}
@@ -165,7 +163,7 @@ const (
 var runtimeEndpoints = []string{dockerShimSocket, "/run/containerd/containerd.sock", "/run/k3s/containerd/containerd.sock", "/var/run/cri-dockerd.sock"}
 
 func initDockerClient() (err error) {
-	dockerClient, err = client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
+	dockerClient, err = client.New(client.FromEnv)
 	if err != nil {
 		return err
 	}

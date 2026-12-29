@@ -1,33 +1,17 @@
+version: "2"
+
 run:
   timeout: 5m
   allow-parallel-runners: true
 
-issues:
-  # don't skip warning about doc comments
-  # don't exclude the default set of lint
-  exclude-use-default: false
-  # restore some of the defaults
-  # (fill in the rest as needed)
-  exclude-rules:
-    - path: "api/*"
-      linters:
-        - lll
-    - path: "internal/*"
-      linters:
-        - dupl
-        - lll
 linters:
-  disable-all: true
+  default: none
   enable:
     - dupl
     - errcheck
-    - exportloopref
     - ginkgolinter
     - goconst
     - gocyclo
-    - gofmt
-    - goimports
-    - gosimple
     - govet
     - ineffassign
     - lll
@@ -36,12 +20,27 @@ linters:
     - prealloc
     - revive
     - staticcheck
-    - typecheck
     - unconvert
     - unparam
     - unused
 
-linters-settings:
-  revive:
+  settings:
+    goconst:
+      ignore-tests: true
+    revive:
+      rules:
+        - name: comment-spacings
+    staticcheck:
+      # Keep the staticcheck and gosimple suites used before v2.
+      checks: ["SA*", "S1*"]
+  exclusions:
     rules:
-      - name: comment-spacings
+      - path: ^api/
+        linters: [lll]
+      - path: ^internal/
+        linters: [dupl, lll]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

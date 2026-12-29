@@ -1,5 +1,5 @@
 # Build the manager binary
-FROM --platform=$BUILDPLATFORM golang:1.22 AS builder
+FROM --platform=$BUILDPLATFORM golang:1.26.12 AS builder
 ARG TARGETOS
 ARG TARGETARCH
 
@@ -37,7 +37,8 @@ ARG PUBLIC_MIRROR=""
 RUN if [[ -n ${PUBLIC_MIRROR} ]]; then echo "using public mirror"; sed -i 's/mirrors.cloud.aliyuncs.com/mirrors.aliyun.com/g' /etc/yum.repos.d/*; fi
 
 FROM alibaba-cloud-linux-3-registry.cn-hangzhou.cr.aliyuncs.com/alinux3/alinux3 AS smcr_init
-RUN yum install -y smc-tools && yum clean all && rm -rf /var/cache/* /var/lib/dnf/history* /var/lib/rpm/rpm.sqlite
+RUN --mount=type=bind,from=public_mirror,source=/etc/yum.repos.d,target=/etc/yum.repos.d \
+    yum install -y smc-tools && yum clean all && rm -rf /var/cache/* /var/lib/dnf/history* /var/lib/rpm/rpm.sqlite
 COPY --from=builder /workspace/smcr_init /usr/local/bin/smcr_init
 ENTRYPOINT ["/usr/local/bin/smcr_init"]
 

@@ -26,11 +26,11 @@ registry.cn-hangzhou.aliyuncs.com/wangbs/erdma:nccl-slim
 一个镜像同时含 perftest 和 NCCL 测试所需的工具：
 
 | 组件 | 内容 |
-|------|------|
+| ------ | ------ |
 | 基础 | Ubuntu 22.04 + CUDA runtime |
 | eRDMA verbs | `rdma-core`（含 **erdma provider**）+ `perftest`（ib_send_bw / ib_write_bw / ib_write_lat）+ `ibv_devinfo` |
 | NCCL | `libnccl` + 全部 `nccl-tests` `*_perf` 二进制 |
-| 启动 | OpenMPI 4.1.2 + openssh（跨 pod mpirun）|
+| 启动 | OpenMPI 4.1.2 + openssh（跨 pod mpirun） |
 
 > CUDA driver（`libcuda`）由 nvidia-container-runtime 从宿主挂入，不打进镜像。
 
@@ -169,14 +169,14 @@ mpirun --allow-run-as-root -np 2 -H <IPA>:1,<IPB>:1 \
 ## 五、关键调优参数速查
 
 | 参数 | 作用 | 建议值 |
-|------|------|--------|
-| `NCCL_IB_HCA` | 选用哪些 eRDMA 设备 | `erdma_0`（单）/ `erdma_0,erdma_1`（双）|
+| ------ | ------ | -------- |
+| `NCCL_IB_HCA` | 选用哪些 eRDMA 设备 | `erdma_0`（单）/ `erdma_0,erdma_1`（双） |
 | `NCCL_IB_GID_INDEX` | RoCE GID 索引 | `-1`（自动，配合 ADDR_RANGE）；或手写每设备的 IPv4 RoCEv2 GID |
 | `NCCL_IB_ADDR_RANGE` | 按 IP 段自动选 GID | eRDMA 网卡 IPv4 网段，如 `192.168.4.0/24` |
 | `NCCL_IB_ADDR_FAMILY` / `NCCL_IB_ROCE_VERSION_NUM` | 约束 GID 族/版本 | `AF_INET` / `2` |
 | `NCCL_NET_GDR_LEVEL` | GDR 阈值 | 测试跨 PCIe 距离的 GDR 路径时可设为 `SYS`，并通过日志验证 |
-| `NCCL_SOCKET_IFNAME` | bootstrap/控制面网卡 | `eth0`（pod overlay）|
-| `NCCL_GRAPH_FILE` | 导入自定义拓扑 | `/root/nccl-graph.xml`（双网卡并行）|
+| `NCCL_SOCKET_IFNAME` | bootstrap/控制面网卡 | `eth0`（pod overlay） |
+| `NCCL_GRAPH_FILE` | 导入自定义拓扑 | `/root/nccl-graph.xml`（双网卡并行） |
 | OpenMPI | 控制面绑 eth0 | `--mca btl_tcp_if_include eth0 --mca oob_tcp_if_include eth0` |
 
 ---
@@ -197,10 +197,10 @@ mpirun --allow-run-as-root -np 2 -H <IPA>:1,<IPB>:1 \
 ## 文件清单
 
 | 文件 | 用途 |
-|------|------|
-| [`nccl-slim/`](./nccl-slim) | 测试镜像 `:nccl-slim` 构建（`Dockerfile` + `assemble.sh`，派生自 `:nccl`）|
-| [`Dockerfile`](./Dockerfile) | 完整镜像 `:nccl` 构建（slim 的来源，含 nccl-tests 源码编译）|
+| ------ | ------ |
+| [`nccl-slim/`](./nccl-slim) | 测试镜像 `:nccl-slim` 构建（`Dockerfile` + `assemble.sh`，派生自 `:nccl`） |
+| [`Dockerfile`](./Dockerfile) | 完整镜像 `:nccl` 构建（slim 的来源，含 nccl-tests 源码编译） |
 | [`perftest-pods.yaml`](./perftest-pods.yaml) | verbs 层 perftest 2-pod |
-| [`nccl-pods.yaml`](./nccl-pods.yaml) | NCCL 测试 2-pod（privileged + GPU + erdma）|
+| [`nccl-pods.yaml`](./nccl-pods.yaml) | NCCL 测试 2-pod（privileged + GPU + erdma） |
 | [`nccl-graph.xml`](./nccl-graph.xml) | 双网卡自定义 NCCL 拓扑图 |
 | [`nccl-bench.sh`](./nccl-bench.sh) | 一键驱动：SSH 互信 + 单/双网卡三组测试 |

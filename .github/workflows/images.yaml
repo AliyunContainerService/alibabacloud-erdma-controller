@@ -1,0 +1,104 @@
+name: Build images
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v[0-9]*']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to GHCR (main only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  images:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      PLATFORM: linux/${{ matrix.arch }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # Reuse the same BuildKit builder and Go caches for all three targets.
+      - name: Build images
+        shell: bash
+        run: |
+          for target in controller agent smcr_init; do
+            docker buildx build --load --platform "$PLATFORM" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --build-arg PUBLIC_MIRROR=1 --target "$target" \
+              --tag "erdma-${target}:${GITHUB_SHA}" .
+          done
+
+      - name: Verify platforms and smoke-test entrypoints
+        shell: bash
+        run: |
+          for target in controller agent smcr_init; do
+            image="erdma-${target}:$GITHUB_SHA"
+            actual=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")
+            echo "$image: $actual"
+            test "$actual" = "$PLATFORM"
+            run=(timeout 30s docker run --rm --network none --read-only --cap-drop ALL)
+            case "$target" in
+              controller) "${run[@]}" "$image" --help 2>&1 | grep -F -- '-metrics-bind-address' ;;
+              agent) "${run[@]}" "$image" --help 2>&1 | grep -F -- '-prefer-driver' ;;
+              smcr_init)
+                # Missing SMCR_PNET must fail before any kernel configuration.
+                status=0
+                output=$("${run[@]}" -e SMCR_PNET= "$image" 2>&1) || status=$?
+                echo "$output"
+                test "$status" -eq 1
+                grep -F 'smcr pnetid is empty' <<< "$output"
+                ;;
+            esac
+          done
+
+      - name: Export images for docker load
+        run: |
+          docker save -o "$RUNNER_TEMP/images.tar" \
+            "erdma-controller:$GITHUB_SHA" "erdma-agent:$GITHUB_SHA" "erdma-smcr_init:$GITHUB_SHA"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: erdma-linux-${{ matrix.arch }}-${{ github.sha }}
+          path: ${{ runner.temp }}/images.tar
+          retention-days: ${{ github.event_name == 'workflow_dispatch' && 7 || 1 }}
+          if-no-files-found: error
+
+  verify-manifests:
+    needs: images
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.publish)
+    uses: ./.github/workflows/image-manifests.yaml
+
+  publish:
+    needs: images
+    if: >-
+      github.repository == 'AliyunContainerService/alibabacloud-erdma-controller' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'))
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image-manifests.yaml
+    with:
+      publish: true
