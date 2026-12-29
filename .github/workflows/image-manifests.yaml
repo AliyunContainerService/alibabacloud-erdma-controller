@@ -1,0 +1,61 @@
+name: Assemble image manifests
+
+on:
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+
+jobs:
+  manifests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: erdma-linux-*-${{ github.sha }}
+
+      - name: Start isolated test registry
+        if: '!inputs.publish'
+        run: docker run -d -p 127.0.0.1:5000:5000 registry:2
+
+      - name: Log in to GHCR
+        if: inputs.publish
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish and verify multi-platform images
+        shell: bash
+        env:
+          REGISTRY: ${{ inputs.publish && 'ghcr.io' || 'localhost:5000' }}
+        run: |
+          tag="sha-${GITHUB_SHA:0:12}"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+            [[ "$tag" =~ ^v[0-9][a-zA-Z0-9_.-]{0,126}$ ]] || exit 1
+          fi
+          prefix="$REGISTRY/aliyuncontainerservice/erdma"
+          targets=(controller agent smcr_init)
+          # Load each archive separately because both contain the same local tags.
+          for arch in amd64 arm64; do
+            docker load -i "erdma-linux-$arch-$GITHUB_SHA/images.tar"
+            for target in "${targets[@]}"; do
+              source="erdma-$target:$GITHUB_SHA"
+              image="$prefix-${target//_/-}"
+              test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$source")" = "linux/$arch"
+              docker tag "$source" "$image:$tag-$arch"
+              docker push --platform "linux/$arch" "$image:$tag-$arch"
+            done
+          done
+
+          for target in "${targets[@]}"; do
+            image="$prefix-${target//_/-}"
+            docker buildx imagetools create -t "$image:$tag" "$image:$tag-amd64" "$image:$tag-arm64"
+            docker buildx imagetools inspect --raw "$image:$tag" |
+              jq -e '[.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64","linux/arm64"]'
+            echo "- \`$image:$tag\` (linux/amd64, linux/arm64)" >> "$GITHUB_STEP_SUMMARY"
+          done
