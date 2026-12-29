@@ -8,7 +8,7 @@ require (
 	github.com/aliyun/credentials-go v1.3.9
 	github.com/onsi/ginkgo/v2 v2.19.0
 	github.com/onsi/gomega v1.33.1
-	github.com/samber/lo v1.47.0
+	github.com/samber/lo v1.53.0
 	github.com/stretchr/testify v1.12.1
 	github.com/vishvananda/netlink v1.3.0
 	golang.org/x/time v0.11.0
