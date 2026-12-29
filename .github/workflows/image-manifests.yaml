@@ -1,6 +1,8 @@
 name: Assemble image manifests
 
 on:
+  push:
+    branches: [ci/ghcr-test-cb6a21a]
   workflow_call:
     inputs:
       publish:
@@ -9,19 +11,23 @@ on:
 
 jobs:
   manifests:
+    if: github.event_name == 'push' && github.repository == 'AliyunContainerService/alibabacloud-erdma-controller' && github.ref == 'refs/heads/ci/ghcr-test-cb6a21a'
+    permissions:
+      actions: read
+      packages: write
+      contents: read
+    env:
+      SOURCE_SHA: 55f1b2ab429692ddd657328ecd030daff8079ef2
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/download-artifact@v6
         with:
-          pattern: erdma-linux-*-${{ github.sha }}
-
-      - name: Start isolated test registry
-        if: '!inputs.publish'
-        run: docker run -d -p 127.0.0.1:5000:5000 registry:2
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 52436941925
+          pattern: erdma-linux-*-${{ env.SOURCE_SHA }}
 
       - name: Log in to GHCR
-        if: inputs.publish
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -31,20 +37,16 @@ jobs:
       - name: Publish and verify multi-platform images
         shell: bash
         env:
-          REGISTRY: ${{ inputs.publish && 'ghcr.io' || 'localhost:5000' }}
+          REGISTRY: ghcr.io
         run: |
-          tag="sha-${GITHUB_SHA:0:12}"
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            tag="$GITHUB_REF_NAME"
-            [[ "$tag" =~ ^v[0-9][a-zA-Z0-9_.-]{0,126}$ ]] || exit 1
-          fi
+          tag="test-${SOURCE_SHA:0:12}"
           prefix="$REGISTRY/aliyuncontainerservice/erdma"
           targets=(controller agent smcr_init)
           # Load each archive separately because both contain the same local tags.
           for arch in amd64 arm64; do
-            docker load -i "erdma-linux-$arch-$GITHUB_SHA/images.tar"
+            docker load -i "erdma-linux-$arch-$SOURCE_SHA/images.tar"
             for target in "${targets[@]}"; do
-              source="erdma-$target:$GITHUB_SHA"
+              source="erdma-$target:$SOURCE_SHA"
               image="$prefix-${target//_/-}"
               test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$source")" = "linux/$arch"
               docker tag "$source" "$image:$tag-$arch"
@@ -58,4 +60,34 @@ jobs:
             docker buildx imagetools inspect --raw "$image:$tag" |
               jq -e '[.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64","linux/arm64"]'
             echo "- \`$image:$tag\` (linux/amd64, linux/arm64)" >> "$GITHUB_STEP_SUMMARY"
+
+  pull:
+    needs: manifests
+    permissions:
+      packages: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - shell: bash
+        run: |
+          for target in controller agent smcr-init; do
+            image="ghcr.io/aliyuncontainerservice/erdma-$target:test-55f1b2ab4296"
+            docker pull "$image"
+            test "$(docker inspect --format '{{.Architecture}}' "$image")" = "${{ matrix.arch }}"
+            test "$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = 55f1b2ab429692ddd657328ecd030daff8079ef2
+          done
           done
